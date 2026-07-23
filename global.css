@@ -1,0 +1,10 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Prevents a white flash on web during route transitions / loading states. */
+html,
+body,
+#root {
+  background-color: #0a0a0f;
+}
