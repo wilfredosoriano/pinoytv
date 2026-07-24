@@ -32,6 +32,8 @@ yarn-error.*
 
 # Claude Code local config/session data
 .claude/
+CLAUDE.md
+AGENTS.md
 
 # local env files
 .env
