@@ -16,6 +16,7 @@ import { useIsFavorite, useToggleFavorite } from '@/hooks/useFavorites';
 import { useNavigateOnce } from '@/hooks/useNavigateOnce';
 import { useRecordWatched } from '@/hooks/useRecentlyWatched';
 import { usePlayerStore } from '@/store/usePlayerStore';
+import { useSettingsStore } from '@/store/useSettingsStore';
 import { colors } from '@/theme/theme';
 
 const VIDEO_ASPECT_RATIO = 16 / 9;
@@ -31,6 +32,7 @@ export default function PlayerScreen() {
   const navigateOnce = useNavigateOnce();
 
   const { isPlaying, isLocked, isMuted, setPlaying, toggleLocked, toggleMuted, reset } = usePlayerStore();
+  const { settings } = useSettingsStore();
   const [elapsed, setElapsed] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
@@ -38,8 +40,15 @@ export default function PlayerScreen() {
 
   const player = useVideoPlayer(channel?.streamUrl ?? null, (p) => {
     p.loop = false;
-    p.play();
+    if (settings.playbackAutoplay) {
+      p.play();
+    }
   });
+
+  useEffect(() => {
+    setPlaying(settings.playbackAutoplay);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
 
   useEffect(() => {
     if (id) recordWatched.mutate(id);

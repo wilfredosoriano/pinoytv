@@ -10,22 +10,33 @@ import { HomeSkeleton } from '@/components/home/HomeSkeleton';
 import { CategoryPill } from '@/components/category/CategoryPill';
 import { ChannelCard } from '@/components/channel/ChannelCard';
 import { RecentlyWatchedCard } from '@/components/channel/RecentlyWatchedCard';
-import { usePopularChannels } from '@/hooks/useChannels';
+import { useAllChannels, usePopularChannels } from '@/hooks/useChannels';
 import { useCategories } from '@/hooks/useCategories';
 import { useRecentlyWatched } from '@/hooks/useRecentlyWatched';
 import { useRefreshChannels } from '@/hooks/useBootstrap';
+import { useUnreadNotificationCount } from '@/hooks/useNotifications';
+import { seededShuffle } from '@/lib/seededShuffle';
 import { colors } from '@/theme/theme';
 
 const FEATURED_COUNT = 5;
 const CATEGORY_PREVIEW_COUNT = 5;
 
+function todayKey(): string {
+  return new Date().toISOString().slice(0, 10); // "YYYY-MM-DD" - same shuffle all day, changes daily
+}
+
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
+  const { data: allChannels = [] } = useAllChannels();
   const { data: popular = [], isLoading: loadingPopular } = usePopularChannels(10);
   const { data: categories = [], isLoading: loadingCategories } = useCategories();
   const { data: recentlyWatched = [] } = useRecentlyWatched();
+  const unreadCount = useUnreadNotificationCount();
 
-  const featuredChannels = useMemo(() => popular.slice(0, FEATURED_COUNT), [popular]);
+  const featuredChannels = useMemo(
+    () => seededShuffle(allChannels, todayKey()).slice(0, FEATURED_COUNT),
+    [allChannels]
+  );
   const featuredItems = useMemo(() => featuredChannels.map((channel) => ({ channel })), [featuredChannels]);
 
   const isLoading = loadingPopular || loadingCategories;
@@ -45,9 +56,21 @@ export default function HomeScreen() {
           )}
         </Pressable>
         <Text className="text-textPrimary text-screenTitle font-bold">Pinoy TV</Text>
-        <Pressable hitSlop={8} onPress={() => router.push('/(tabs)/channels?focusSearch=1')}>
-          <Icon name="search" size={22} color={colors.textPrimary} />
-        </Pressable>
+        <View className="flex-row items-center gap-4">
+          <Pressable hitSlop={8} onPress={() => router.push('/notifications')}>
+            <View>
+              <Icon name="notifications-outline" size={22} color={colors.textPrimary} />
+              {unreadCount > 0 ? (
+                <View className="absolute -top-1 -right-1 bg-primary rounded-full min-w-[16px] h-4 items-center justify-center px-1">
+                  <Text className="text-white text-[9px] font-bold">{unreadCount > 9 ? '9+' : unreadCount}</Text>
+                </View>
+              ) : null}
+            </View>
+          </Pressable>
+          <Pressable hitSlop={8} onPress={() => router.push('/(tabs)/channels?focusSearch=1')}>
+            <Icon name="search" size={22} color={colors.textPrimary} />
+          </Pressable>
+        </View>
       </View>
 
       {isLoading ? (

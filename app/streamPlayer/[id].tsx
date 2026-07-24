@@ -1,11 +1,14 @@
+import { useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { WebView } from 'react-native-webview';
 import { Icon } from '@/components/common/Icon';
 import { LoadingSpinner } from '@/components/common/LoadingSpinner';
 import { LiveBadge } from '@/components/layout/LiveBadge';
 import { useCustomStream } from '@/hooks/useCustomStreams';
-import { useYoutubeLiveVideoId } from '@/hooks/useYoutubeLive';
+import { useYoutubeChannelStatus } from '@/hooks/useYoutubeChannelStatus';
+import { isYouTubeChannelId } from '@/lib/youtube';
 import { colors } from '@/theme/theme';
 
 /** Accepts a bare video ID or any common YouTube URL shape and returns just the video ID. */
@@ -25,39 +28,51 @@ function extractYouTubeVideoId(input: string): string {
   return trimmed;
 }
 
-/** A YouTube channel ID always looks like "UC" + 22 more characters. */
-function isYouTubeChannelId(input: string): boolean {
-  return /^UC[a-zA-Z0-9_-]{22}$/.test(input.trim());
+/**
+ * The WebView needs a real https origin for the embed to get a valid Referer header at all
+ * (fixes "Error 153"), but using youtube.com's own domain here gets explicitly rejected as
+ * spoofing ("EMBEDDER_IDENTITY_DENIED") - any other domain works, so use our own app's.
+ */
+function buildEmbedHtml(videoId: string): string {
+  const src = `https://www.youtube.com/embed/${videoId}?autoplay=1&playsinline=1`;
+  return `<!doctype html>
+<html>
+  <head>
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <style>html,body{margin:0;padding:0;background:#000;height:100%;overflow:hidden;}iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0;}</style>
+  </head>
+  <body>
+    <iframe src="${src}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+  </body>
+</html>`;
 }
 
 export default function StreamPlayerScreen() {
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: stream, isLoading } = useCustomStream(id);
+  const [embedFailed, setEmbedFailed] = useState(false);
 
-  const isChannelLookup = stream?.platform === 'youtube' && isYouTubeChannelId(stream.identifier);
+  const isChannelLookup = !!stream && isYouTubeChannelId(stream.identifier);
   const {
-    data: liveCheck,
-    isLoading: isCheckingLive,
-    isFetching: isRecheckingLive,
-    isError: liveCheckErrored,
-    error: liveCheckError,
-    refetch: recheckLive,
-  } = useYoutubeLiveVideoId(isChannelLookup ? stream!.identifier : undefined);
+    data: channelStatus,
+    isLoading: isCheckingUpload,
+    isFetching: isRechecking,
+    isError: checkErrored,
+    error: checkError,
+    refetch: recheck,
+  } = useYoutubeChannelStatus(isChannelLookup ? stream!.identifier : undefined);
 
   if (isLoading || !stream) return <LoadingSpinner />;
 
-  const isLive = isChannelLookup ? !!liveCheck?.videoId : true;
-  const iconName = stream.platform === 'youtube' ? 'logo-youtube' : 'logo-facebook';
-  const iconColor = stream.platform === 'youtube' ? '#FF0000' : '#1877F2';
+  const playableVideoId = isChannelLookup
+    ? channelStatus?.videoId ?? null
+    : extractYouTubeVideoId(stream.identifier);
+  const hasContent = isChannelLookup ? !!playableVideoId : true;
 
-  function handleWatch() {
-    if (!stream) return;
-    const url =
-      stream.platform === 'youtube'
-        ? `https://www.youtube.com/watch?v=${isChannelLookup ? liveCheck?.videoId : extractYouTubeVideoId(stream.identifier)}`
-        : stream.identifier;
-    Linking.openURL(url);
+  function handleWatchExternally() {
+    if (!stream || !playableVideoId) return;
+    Linking.openURL(`https://www.youtube.com/watch?v=${playableVideoId}`);
   }
 
   function handleOpenChannel() {
@@ -75,8 +90,8 @@ export default function StreamPlayerScreen() {
           {stream.name}
         </Text>
         {isChannelLookup ? (
-          <Pressable onPress={() => recheckLive()} hitSlop={8} disabled={isRecheckingLive}>
-            {isRecheckingLive ? (
+          <Pressable onPress={() => recheck()} hitSlop={8} disabled={isRechecking}>
+            {isRechecking ? (
               <ActivityIndicator size="small" color={colors.textPrimary} />
             ) : (
               <Icon name="refresh" size={20} color={colors.textPrimary} />
@@ -85,70 +100,83 @@ export default function StreamPlayerScreen() {
         ) : null}
       </View>
 
-      <View className="flex-1 items-center justify-center gap-4 px-8">
-        <View className="w-20 h-20 rounded-full bg-surfaceAlt items-center justify-center">
-          <Icon name={iconName} size={36} color={iconColor} />
-        </View>
-
-        {isChannelLookup && isCheckingLive ? (
+      {isChannelLookup && isCheckingUpload ? (
+        <View className="flex-1 items-center justify-center">
           <ActivityIndicator size="large" color={colors.primary} />
-        ) : isChannelLookup && liveCheckErrored ? (
-          <>
-            <Text className="text-textPrimary text-body font-semibold text-center">
-              Couldn't check live status
-            </Text>
-            <Text className="text-textMuted text-caption text-center">
-              {liveCheckError instanceof Error ? liveCheckError.message : 'Unknown error'}
-            </Text>
-            <Pressable
-              onPress={() => recheckLive()}
-              className="flex-row items-center gap-2 bg-surface rounded-full px-4 py-2"
-            >
+        </View>
+      ) : isChannelLookup && checkErrored ? (
+        <View className="flex-1 items-center justify-center gap-3 px-8">
+          <Icon name="warning-outline" size={36} color={colors.textMuted} />
+          <Text className="text-textPrimary text-body font-semibold text-center">Couldn't check live status</Text>
+          <Text className="text-textMuted text-caption text-center">
+            {checkError instanceof Error ? checkError.message : 'Unknown error'}
+          </Text>
+          <Pressable onPress={() => recheck()} className="flex-row items-center gap-2 bg-surface rounded-full px-4 py-2">
+            <Icon name="refresh" size={16} color={colors.textPrimary} />
+            <Text className="text-textPrimary text-subtitle">Try again</Text>
+          </Pressable>
+        </View>
+      ) : !hasContent ? (
+        <View className="flex-1 items-center justify-center gap-3 px-8">
+          <Icon name="logo-youtube" size={36} color={colors.textMuted} />
+          <Text className="text-textPrimary text-body font-semibold text-center">
+            {stream.name} isn't live right now
+          </Text>
+          <View className="flex-row gap-3">
+            <Pressable onPress={() => recheck()} className="flex-row items-center gap-2 bg-surface rounded-full px-4 py-2">
               <Icon name="refresh" size={16} color={colors.textPrimary} />
-              <Text className="text-textPrimary text-subtitle">Try again</Text>
+              <Text className="text-textPrimary text-subtitle">Check again</Text>
             </Pressable>
-          </>
-        ) : isChannelLookup && !isLive ? (
-          <>
-            <Text className="text-textPrimary text-body font-semibold text-center">
-              {stream.name} isn't live right now
-            </Text>
-            <View className="flex-row gap-3">
-              <Pressable
-                onPress={() => recheckLive()}
-                className="flex-row items-center gap-2 bg-surface rounded-full px-4 py-2"
-              >
-                <Icon name="refresh" size={16} color={colors.textPrimary} />
-                <Text className="text-textPrimary text-subtitle">Check again</Text>
-              </Pressable>
-              <Pressable
-                onPress={handleOpenChannel}
-                className="flex-row items-center gap-2 bg-surface rounded-full px-4 py-2"
-              >
-                <Text className="text-textPrimary text-subtitle">View channel</Text>
-              </Pressable>
-            </View>
-          </>
-        ) : (
-          <>
-            <View className="flex-row items-center gap-2">
-              <LiveBadge size="sm" />
-              <Text className="text-textPrimary text-body font-semibold text-center">
-                {stream.name} is live now
+            <Pressable onPress={handleOpenChannel} className="flex-row items-center gap-2 bg-surface rounded-full px-4 py-2">
+              <Text className="text-textPrimary text-subtitle">View channel</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : embedFailed ? (
+        <View className="flex-1 items-center justify-center gap-3 px-8">
+          <Icon name="warning-outline" size={36} color={colors.textMuted} />
+          <Text className="text-textPrimary text-body font-semibold text-center">
+            This video can't be played in-app
+          </Text>
+          <Pressable
+            onPress={handleWatchExternally}
+            className="flex-row items-center gap-2 bg-primary rounded-full px-5 py-3"
+          >
+            <Icon name="logo-youtube" size={18} color="#FFFFFF" />
+            <Text className="text-white text-body font-semibold">Watch on YouTube</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <>
+          {isChannelLookup && channelStatus?.title ? (
+            <View className="flex-row items-center gap-2 px-4 pb-2">
+              {channelStatus.isLive ? <LiveBadge size="sm" /> : null}
+              <Text className="text-textSecondary text-subtitle flex-1" numberOfLines={2}>
+                {channelStatus.title}
               </Text>
             </View>
-            <Pressable
-              onPress={handleWatch}
-              className="flex-row items-center gap-2 bg-primary rounded-full px-5 py-3"
-            >
-              <Icon name={iconName} size={18} color="#FFFFFF" />
-              <Text className="text-white text-body font-semibold">
-                Watch on {stream.platform === 'youtube' ? 'YouTube' : 'Facebook'}
-              </Text>
-            </Pressable>
-          </>
-        )}
-      </View>
+          ) : null}
+          <View className="w-full bg-black" style={{ aspectRatio: 16 / 9 }}>
+            <WebView
+              key={playableVideoId ?? undefined}
+              source={{ html: buildEmbedHtml(playableVideoId as string), baseUrl: 'https://pinoytv.app' }}
+              style={{ flex: 1 }}
+              allowsInlineMediaPlayback
+              allowsFullscreenVideo
+              mediaPlaybackRequiresUserAction={false}
+              javaScriptEnabled
+              domStorageEnabled
+              originWhitelist={['*']}
+              onError={() => setEmbedFailed(true)}
+              onHttpError={() => setEmbedFailed(true)}
+            />
+          </View>
+          <Pressable onPress={handleWatchExternally} className="flex-row items-center justify-center gap-2 py-3">
+            <Icon name="open-outline" size={16} color={colors.textSecondary} />
+            <Text className="text-textSecondary text-subtitle">Open on YouTube instead</Text>
+          </Pressable>
+        </>
+      )}
     </View>
   );
 }

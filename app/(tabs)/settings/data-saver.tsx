@@ -30,7 +30,8 @@ export default function DataSaverScreen() {
       </SettingsSection>
 
       <Text className="text-textMuted text-subtitle px-4">
-        Coming soon: limiting stream quality and disabling autoplay previews when enabled.
+        When on, the Home screen's featured carousel shows a static logo instead of an autoplaying
+        muted video preview - saves mobile data and battery while browsing.
       </Text>
     </View>
   );

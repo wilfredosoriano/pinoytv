@@ -1,24 +1,29 @@
 import { useState } from 'react';
-import { Modal, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, Text, TextInput, View } from 'react-native';
 import { Icon } from '@/components/common/Icon';
+import { resolveYoutubeChannelInput } from '@/services/youtubeApiClient';
 import { colors } from '@/theme/theme';
 import type { StreamPlatform } from '@/types/customStream';
 
 interface AddStreamModalProps {
   visible: boolean;
+  existingCategories: string[];
   onClose: () => void;
-  onSubmit: (input: { name: string; platform: StreamPlatform; identifier: string }) => void;
+  onSubmit: (input: { name: string; platform: StreamPlatform; identifier: string; category: string }) => void;
 }
 
-export function AddStreamModal({ visible, onClose, onSubmit }: AddStreamModalProps) {
+export function AddStreamModal({ visible, existingCategories, onClose, onSubmit }: AddStreamModalProps) {
   const [name, setName] = useState('');
-  const [platform, setPlatform] = useState<StreamPlatform>('youtube');
   const [identifier, setIdentifier] = useState('');
+  const [category, setCategory] = useState('');
+  const [resolving, setResolving] = useState(false);
+  const [resolveError, setResolveError] = useState<string | null>(null);
 
   function reset() {
     setName('');
-    setPlatform('youtube');
     setIdentifier('');
+    setCategory('');
+    setResolveError(null);
   }
 
   function handleClose() {
@@ -26,14 +31,37 @@ export function AddStreamModal({ visible, onClose, onSubmit }: AddStreamModalPro
     onClose();
   }
 
-  function handleSubmit() {
-    if (!name.trim() || !identifier.trim()) return;
-    onSubmit({ name: name.trim(), platform, identifier: identifier.trim() });
+  async function handleSubmit() {
+    if (!name.trim() || !identifier.trim() || !category.trim() || resolving) return;
+    setResolveError(null);
+
+    let finalIdentifier = identifier.trim();
+
+    setResolving(true);
+    let resolution;
+    try {
+      resolution = await resolveYoutubeChannelInput(identifier);
+    } catch (err) {
+      setResolving(false);
+      setResolveError(err instanceof Error ? err.message : 'Something went wrong resolving that link.');
+      return;
+    }
+    setResolving(false);
+    if (resolution.kind === 'unresolved') {
+      setResolveError("Couldn't find that channel - double check the link and try again.");
+      return;
+    }
+    if (resolution.kind === 'channel') {
+      finalIdentifier = resolution.channelId;
+    }
+    // 'not-a-channel' means it's a video link - keep the pasted value as-is.
+
+    onSubmit({ name: name.trim(), platform: 'youtube', identifier: finalIdentifier, category: category.trim() });
     reset();
     onClose();
   }
 
-  const canSubmit = name.trim().length > 0 && identifier.trim().length > 0;
+  const canSubmit = name.trim().length > 0 && identifier.trim().length > 0 && category.trim().length > 0 && !resolving;
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={handleClose}>
@@ -47,25 +75,9 @@ export function AddStreamModal({ visible, onClose, onSubmit }: AddStreamModalPro
           </View>
 
           <View className="p-4 gap-4">
-            <View className="flex-row gap-3">
-              <Pressable
-                onPress={() => setPlatform('youtube')}
-                className={`flex-1 flex-row items-center justify-center gap-2 rounded-md py-3 ${
-                  platform === 'youtube' ? 'bg-primary' : 'bg-surfaceAlt'
-                }`}
-              >
-                <Icon name="logo-youtube" size={18} color={colors.textPrimary} />
-                <Text className="text-textPrimary text-body font-medium">YouTube</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => setPlatform('facebook')}
-                className={`flex-1 flex-row items-center justify-center gap-2 rounded-md py-3 ${
-                  platform === 'facebook' ? 'bg-primary' : 'bg-surfaceAlt'
-                }`}
-              >
-                <Icon name="logo-facebook" size={18} color={colors.textPrimary} />
-                <Text className="text-textPrimary text-body font-medium">Facebook</Text>
-              </Pressable>
+            <View className="flex-row items-center gap-2">
+              <Icon name="logo-youtube" size={18} color="#FF0000" />
+              <Text className="text-textPrimary text-body font-medium">YouTube</Text>
             </View>
 
             <View className="gap-1.5">
@@ -80,32 +92,60 @@ export function AddStreamModal({ visible, onClose, onSubmit }: AddStreamModalPro
             </View>
 
             <View className="gap-1.5">
-              <Text className="text-textSecondary text-subtitle">
-                {platform === 'youtube' ? 'YouTube Channel ID or Video Link' : 'Facebook Video or Page URL'}
-              </Text>
+              <Text className="text-textSecondary text-subtitle">YouTube Channel Link</Text>
               <TextInput
                 value={identifier}
-                onChangeText={setIdentifier}
-                placeholder={platform === 'youtube' ? 'UCxxxxxxxxxxxxxxxxxxxxxx' : 'https://facebook.com/...'}
+                onChangeText={(text) => {
+                  setIdentifier(text);
+                  setResolveError(null);
+                }}
+                placeholder="https://youtube.com/@GMANetwork"
                 placeholderTextColor={colors.textMuted}
                 autoCapitalize="none"
                 autoCorrect={false}
                 className="bg-surfaceAlt rounded-md px-3 h-11 text-textPrimary text-body"
               />
               <Text className="text-textMuted text-caption">
-                {platform === 'youtube'
-                  ? "Paste the channel ID (UC...) to auto-show whatever it's live-streaming - shows \"offline\" when it isn't. Or paste a specific video link instead."
-                  : 'Paste the live video link once the page goes live, or the Page URL to show its videos.'}
+                Paste the channel's link (however you copied it) to auto-show it whenever it's live. Or paste a
+                specific video link instead.
               </Text>
+              {resolveError ? <Text className="text-live text-caption">{resolveError}</Text> : null}
+            </View>
+
+            <View className="gap-1.5">
+              <Text className="text-textSecondary text-subtitle">Category</Text>
+              <TextInput
+                value={category}
+                onChangeText={setCategory}
+                placeholder="e.g. News, Gaming, Sports"
+                placeholderTextColor={colors.textMuted}
+                className="bg-surfaceAlt rounded-md px-3 h-11 text-textPrimary text-body"
+              />
+              {existingCategories.length > 0 ? (
+                <View className="flex-row flex-wrap gap-2 pt-1">
+                  {existingCategories.map((c) => (
+                    <Pressable
+                      key={c}
+                      onPress={() => setCategory(c)}
+                      className={`rounded-full px-3 py-1.5 ${category === c ? 'bg-primary' : 'bg-surfaceAlt'}`}
+                    >
+                      <Text className={`text-caption ${category === c ? 'text-white' : 'text-textSecondary'}`}>
+                        {c}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
             </View>
 
             <Pressable
               onPress={handleSubmit}
               disabled={!canSubmit}
-              className={`items-center rounded-md py-3 ${canSubmit ? 'bg-primary' : 'bg-surfaceAlt'}`}
+              className={`flex-row items-center justify-center gap-2 rounded-md py-3 ${canSubmit ? 'bg-primary' : 'bg-surfaceAlt'}`}
             >
+              {resolving ? <ActivityIndicator size="small" color={colors.textMuted} /> : null}
               <Text className={`text-body font-semibold ${canSubmit ? 'text-white' : 'text-textMuted'}`}>
-                Add Stream
+                {resolving ? 'Finding channel...' : 'Add Stream'}
               </Text>
             </Pressable>
           </View>

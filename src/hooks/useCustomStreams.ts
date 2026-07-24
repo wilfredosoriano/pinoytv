@@ -4,6 +4,7 @@ import {
   getCustomStreamById,
   getCustomStreams,
   removeCustomStream,
+  updateCustomStreamName,
 } from '@/services/customStreamRepository';
 import type { StreamPlatform } from '@/types/customStream';
 
@@ -22,7 +23,7 @@ export function useCustomStream(id: string | undefined) {
 export function useAddCustomStream() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: { name: string; platform: StreamPlatform; identifier: string }) =>
+    mutationFn: (input: { name: string; platform: StreamPlatform; identifier: string; category: string }) =>
       addCustomStream(input),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['customStreams'] });
@@ -34,6 +35,16 @@ export function useRemoveCustomStream() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => removeCustomStream(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['customStreams'] });
+    },
+  });
+}
+
+export function useRenameCustomStream() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, name }: { id: string; name: string }) => updateCustomStreamName(id, name),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['customStreams'] });
     },

@@ -10,6 +10,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '@/lib/queryClient';
 import { colors } from '@/theme/theme';
 import { useSettingsStore } from '@/store/useSettingsStore';
+import { useForegroundChecks } from '@/hooks/useForegroundChecks';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -24,6 +25,11 @@ const navigationTheme = {
   },
 };
 
+function ForegroundChecks() {
+  useForegroundChecks();
+  return null;
+}
+
 export default function RootLayout() {
   useEffect(() => {
     SplashScreen.hideAsync().catch(() => {});
@@ -35,6 +41,7 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <QueryClientProvider client={queryClient}>
+          <ForegroundChecks />
           <StatusBar style="light" />
           <ThemeProvider value={navigationTheme}>
             <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
@@ -43,6 +50,7 @@ export default function RootLayout() {
               <Stack.Screen name="(tabs)" />
               <Stack.Screen name="categories" />
               <Stack.Screen name="channel/[id]" />
+              <Stack.Screen name="notifications" options={{ presentation: 'modal' }} />
               <Stack.Screen name="player/[id]" options={{ presentation: 'fullScreenModal' }} />
               <Stack.Screen name="streamPlayer/[id]" options={{ presentation: 'fullScreenModal' }} />
             </Stack>

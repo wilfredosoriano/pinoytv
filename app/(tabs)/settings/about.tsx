@@ -1,5 +1,6 @@
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { router } from 'expo-router';
+import Constants from 'expo-constants';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PinoyTvLogo } from '@/components/common/PinoyTvLogo';
 import { Icon } from '@/components/common/Icon';
@@ -20,10 +21,12 @@ export default function AboutScreen() {
       <ScrollView contentContainerStyle={{ padding: 24, alignItems: 'center', gap: 16 }}>
         <PinoyTvLogo size={72} />
         <Text className="text-textPrimary text-lg font-bold">Pinoy TV</Text>
-        <Text className="text-textMuted text-subtitle">Version 1.0.0</Text>
+        <Text className="text-textMuted text-subtitle">Version {Constants.expoConfig?.version ?? '1.0.0'}</Text>
         <Text className="text-textSecondary text-body text-center leading-5">
-          Pinoy TV is a personal-use IPTV app for watching Philippine local TV channels, streaming
-          publicly available channel sources indexed by the IPTV-org community project.
+          Pinoy TV is a personal-use app for watching Philippine local TV channels, streaming
+          publicly available channel sources indexed by the IPTV-org community project. It also
+          lets you follow YouTube channels under Streams, showing their live broadcast in-app
+          whenever they go live.
         </Text>
       </ScrollView>
     </View>

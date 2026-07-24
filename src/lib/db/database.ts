@@ -2,10 +2,15 @@ import * as SQLite from 'expo-sqlite';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import * as m001 from './migrations/001_init';
 import * as m002 from './migrations/002_custom_streams';
+import * as m003 from './migrations/003_custom_stream_category';
+import * as m004 from './migrations/004_custom_stream_notify_state';
+import * as m005 from './migrations/005_notifications';
+import * as m006 from './migrations/006_drop_facebook_streams';
+import * as m007 from './migrations/007_drop_tiktok_streams';
 
 export const DB_NAME = 'pinoytv.db';
 
-const migrations = [m001, m002];
+const migrations = [m001, m002, m003, m004, m005, m006, m007];
 
 let dbPromise: Promise<SQLiteDatabase> | null = null;
 

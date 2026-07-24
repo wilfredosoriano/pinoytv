@@ -1,21 +1,29 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { FlashList } from '@shopify/flash-list';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SearchInput } from '@/components/layout/SearchInput';
 import { ChannelListItem } from '@/components/channel/ChannelListItem';
 import { CategoryFilterModal } from '@/components/category/CategoryFilterModal';
+import { StreamListItem } from '@/components/streams/StreamListItem';
 import { Icon } from '@/components/common/Icon';
 import { EmptyState } from '@/components/common/EmptyState';
 import { ListRowSkeletonGroup } from '@/components/common/ListRowSkeleton';
 import { useAllChannels } from '@/hooks/useChannels';
 import { useCategories } from '@/hooks/useCategories';
+import { useCustomStreams } from '@/hooks/useCustomStreams';
 import { useFavorites, useToggleFavorite } from '@/hooks/useFavorites';
 import { colors } from '@/theme/theme';
 import type { Channel } from '@/types/channel';
+import type { CustomStream } from '@/types/customStream';
 
-type ListRow = { type: 'header'; letter: string } | { type: 'channel'; channel: Channel };
+type ListRow =
+  | { type: 'streamHeader' }
+  | { type: 'stream'; stream: CustomStream }
+  | { type: 'channelHeader' }
+  | { type: 'header'; letter: string }
+  | { type: 'channel'; channel: Channel };
 
 export default function ChannelsScreen() {
   const insets = useSafeAreaInsets();
@@ -31,6 +39,7 @@ export default function ChannelsScreen() {
 
   const { data: channels = [], isLoading } = useAllChannels();
   const { data: categories = [] } = useCategories();
+  const { data: customStreams = [] } = useCustomStreams();
   const { data: favorites = [] } = useFavorites();
   const toggleFavorite = useToggleFavorite();
   const favoriteIds = useMemo(() => new Set(favorites.map((f) => f.id)), [favorites]);
@@ -50,8 +59,25 @@ export default function ChannelsScreen() {
     return result;
   }, [channels, query, categoryFilter]);
 
+  const matchedStreams = useMemo(() => {
+    if (!query.trim()) return [];
+    const q = query.trim().toLowerCase();
+    return customStreams.filter((s) => s.name.toLowerCase().includes(q));
+  }, [customStreams, query]);
+
   const rows = useMemo<ListRow[]>(() => {
     const result: ListRow[] = [];
+
+    if (matchedStreams.length > 0) {
+      result.push({ type: 'streamHeader' });
+      for (const stream of matchedStreams) {
+        result.push({ type: 'stream', stream });
+      }
+      if (filtered.length > 0) {
+        result.push({ type: 'channelHeader' });
+      }
+    }
+
     let lastLetter = '';
     for (const channel of filtered) {
       const letter = channel.sortName.charAt(0).toUpperCase();
@@ -62,7 +88,7 @@ export default function ChannelsScreen() {
       result.push({ type: 'channel', channel });
     }
     return result;
-  }, [filtered]);
+  }, [filtered, matchedStreams]);
 
   return (
     <View className="flex-1 bg-bg" style={{ paddingTop: insets.top }}>
@@ -107,26 +133,60 @@ export default function ChannelsScreen() {
       ) : (
         <FlashList
           data={rows}
-          keyExtractor={(row, index) => (row.type === 'header' ? `h-${row.letter}` : row.channel.id) + index}
+          keyExtractor={(row, index) => {
+            switch (row.type) {
+              case 'header':
+                return `h-${row.letter}-${index}`;
+              case 'streamHeader':
+                return `streamHeader-${index}`;
+              case 'channelHeader':
+                return `channelHeader-${index}`;
+              case 'stream':
+                return `stream-${row.stream.id}-${index}`;
+              case 'channel':
+                return `channel-${row.channel.id}-${index}`;
+            }
+          }}
           getItemType={(row) => row.type}
-          renderItem={({ item }) =>
-            item.type === 'header' ? (
-              <View className="bg-bgAlt px-4 py-1.5">
-                <Text className="text-textMuted text-caption font-semibold">{item.letter}</Text>
-              </View>
-            ) : (
-              <ChannelListItem
-                channel={item.channel}
-                isFavorite={favoriteIds.has(item.channel.id)}
-                onToggleFavorite={() =>
-                  toggleFavorite.mutate({
-                    channelId: item.channel.id,
-                    isCurrentlyFavorite: favoriteIds.has(item.channel.id),
-                  })
-                }
-              />
-            )
-          }
+          renderItem={({ item }) => {
+            switch (item.type) {
+              case 'streamHeader':
+                return (
+                  <View className="bg-bgAlt px-4 py-1.5">
+                    <Text className="text-textMuted text-caption font-semibold">Streams</Text>
+                  </View>
+                );
+              case 'channelHeader':
+                return (
+                  <View className="bg-bgAlt px-4 py-1.5">
+                    <Text className="text-textMuted text-caption font-semibold">Channels</Text>
+                  </View>
+                );
+              case 'header':
+                return (
+                  <View className="bg-bgAlt px-4 py-1.5">
+                    <Text className="text-textMuted text-caption font-semibold">{item.letter}</Text>
+                  </View>
+                );
+              case 'stream':
+                return (
+                  <StreamListItem stream={item.stream} onPress={() => router.push(`/streamPlayer/${item.stream.id}`)} />
+                );
+              case 'channel':
+                return (
+                  <ChannelListItem
+                    channel={item.channel}
+                    isFavorite={favoriteIds.has(item.channel.id)}
+                    onToggleFavorite={() =>
+                      toggleFavorite.mutate({
+                        channelId: item.channel.id,
+                        isCurrentlyFavorite: favoriteIds.has(item.channel.id),
+                      })
+                    }
+                  />
+                );
+            }
+          }}
           contentContainerStyle={{ paddingBottom: insets.bottom + 16 }}
         />
       )}
