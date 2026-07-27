@@ -1,35 +1,19 @@
-import { Image, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { Icon } from '@/components/common/Icon';
-import { LiveBadge } from '@/components/layout/LiveBadge';
 import { colors } from '@/theme/theme';
 
 interface VideoOverlayTopProps {
-  logoUrl: string | null;
   onBack?: () => void;
 }
 
-export function VideoOverlayTop({ logoUrl, onBack }: VideoOverlayTopProps) {
+export function VideoOverlayTop({ onBack }: VideoOverlayTopProps) {
+  if (!onBack) return null;
+
   return (
-    <View
-      className="absolute inset-0 flex-row items-start justify-between p-3"
-      style={{ pointerEvents: 'box-none' }}
-    >
-      <View className="flex-row items-center gap-2">
-        {onBack ? (
-          <Pressable onPress={onBack} hitSlop={8} className="bg-black/50 rounded-full p-1.5">
-            <Icon name="chevron-back" size={20} color={colors.textPrimary} />
-          </Pressable>
-        ) : null}
-        {logoUrl ? (
-          <Image source={{ uri: logoUrl }} style={{ width: 40, height: 40, opacity: 0.85 }} resizeMode="contain" />
-        ) : null}
-      </View>
-      <View className="flex-row items-center gap-1.5">
-        <LiveBadge size="sm" />
-        <View className="bg-black/50 rounded px-1.5 py-0.5">
-          <Text className="text-white text-[10px] font-bold">PG</Text>
-        </View>
-      </View>
+    <View className="absolute inset-0 p-3" style={{ pointerEvents: 'box-none' }}>
+      <Pressable onPress={onBack} hitSlop={8} className="bg-black/50 rounded-full p-1.5 self-start">
+        <Icon name="chevron-back" size={20} color={colors.textPrimary} />
+      </Pressable>
     </View>
   );
 }

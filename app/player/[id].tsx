@@ -129,10 +129,7 @@ export default function PlayerScreen() {
             />
           </View>
         </View>
-        <VideoOverlayTop
-          logoUrl={channel.logoUrl}
-          onBack={isFullscreen && !isLocked ? handleToggleFullscreen : undefined}
-        />
+        <VideoOverlayTop onBack={isFullscreen && !isLocked ? handleToggleFullscreen : undefined} />
 
         {isFullscreen ? (
           <View className="absolute left-0 right-0 bottom-0 bg-black/70 pt-3" style={{ paddingBottom: insets.bottom }}>
