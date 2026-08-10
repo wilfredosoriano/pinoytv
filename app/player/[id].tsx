@@ -4,6 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { FlashList } from '@shopify/flash-list';
+import { useEventListener } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { VideoControls } from '@/components/player/VideoControls';
 import { LiveProgressBar, VideoOverlayTop } from '@/components/player/VideoOverlay';
@@ -11,6 +12,7 @@ import { UpNextChannelRow } from '@/components/player/UpNextChannelRow';
 import { SectionHeader } from '@/components/layout/SectionHeader';
 import { Icon } from '@/components/common/Icon';
 import { LoadingSpinner } from '@/components/common/LoadingSpinner';
+import { EmptyState } from '@/components/common/EmptyState';
 import { useAllChannels, useChannel } from '@/hooks/useChannels';
 import { useIsFavorite, useToggleFavorite } from '@/hooks/useFavorites';
 import { useNavigateOnce } from '@/hooks/useNavigateOnce';
@@ -35,6 +37,7 @@ export default function PlayerScreen() {
   const { settings } = useSettingsStore();
   const [elapsed, setElapsed] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [playbackError, setPlaybackError] = useState(false);
 
   const videoViewRef = useRef<VideoView>(null);
 
@@ -45,8 +48,13 @@ export default function PlayerScreen() {
     }
   });
 
+  useEventListener(player, 'statusChange', ({ status }) => {
+    setPlaybackError(status === 'error');
+  });
+
   useEffect(() => {
     setPlaying(settings.playbackAutoplay);
+    setPlaybackError(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
@@ -116,19 +124,27 @@ export default function PlayerScreen() {
       )}
 
       <View className="w-full bg-black" style={isFullscreen ? { flex: 1 } : { aspectRatio: 16 / 9 }}>
-        <View style={isFullscreen ? { flex: 1, justifyContent: 'center' } : { flex: 1 }}>
-          <View style={isFullscreen ? { width: '100%', aspectRatio: VIDEO_ASPECT_RATIO } : { flex: 1, width: '100%' }}>
-            <VideoView
-              key={isFullscreen ? 'fullscreen' : 'inline'}
-              ref={videoViewRef}
-              style={{ flex: 1 }}
-              player={player}
-              nativeControls={false}
-              contentFit="contain"
-              fullscreenOptions={{ enable: false }}
-            />
+        {playbackError ? (
+          <EmptyState
+            icon="alert-circle-outline"
+            title="Channel unavailable"
+            message="This stream isn't responding right now. Try again later or pick another channel."
+          />
+        ) : (
+          <View style={isFullscreen ? { flex: 1, justifyContent: 'center' } : { flex: 1 }}>
+            <View style={isFullscreen ? { width: '100%', aspectRatio: VIDEO_ASPECT_RATIO } : { flex: 1, width: '100%' }}>
+              <VideoView
+                key={isFullscreen ? 'fullscreen' : 'inline'}
+                ref={videoViewRef}
+                style={{ flex: 1 }}
+                player={player}
+                nativeControls={false}
+                contentFit="contain"
+                fullscreenOptions={{ enable: false }}
+              />
+            </View>
           </View>
-        </View>
+        )}
         <VideoOverlayTop onBack={isFullscreen && !isLocked ? handleToggleFullscreen : undefined} />
 
         {isFullscreen ? (
